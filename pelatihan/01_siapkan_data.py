@@ -6,6 +6,7 @@ import pandas as pd
 AKAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AKAR)
 
+from inktrace.perangkat import tampilkan_perangkat
 from inktrace.ekstraktor import EkstraktorFitur
 from inktrace.konfigurasi import FOLDER_LATIH, FOLDER_OLAHAN, FOLDER_UJI, KELAS
 from inktrace.pengolah_gambar import cari_gambar, sifat_berkas_asal
@@ -59,6 +60,8 @@ def ringkas(tabel, judul):
 
 
 def main():
+    tampilkan_perangkat()
+
     daftar_latih = kumpulkan(FOLDER_LATIH)
     daftar_uji = kumpulkan(FOLDER_UJI)
 

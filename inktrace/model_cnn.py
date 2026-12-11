@@ -1,3 +1,5 @@
+import gc
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -6,8 +8,9 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision import models, transforms
 
 from .konfigurasi import BENIH_ACAK, JUMLAH_PUTARAN, UKURAN_MASUKAN_CNN, UKURAN_PAKET
+from .perangkat import pilih_perangkat
 
-PERANGKAT = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+PERANGKAT = pilih_perangkat()
 NORMALISASI = transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
 UKURAN = (UKURAN_MASUKAN_CNN, UKURAN_MASUKAN_CNN)
 TRANSFORMASI_LATIH = transforms.Compose(
@@ -97,3 +100,9 @@ def muat_cnn(jalur):
     model.load_state_dict(torch.load(jalur, map_location=PERANGKAT))
     model.eval()
     return model
+
+
+def bebaskan_memori():
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()

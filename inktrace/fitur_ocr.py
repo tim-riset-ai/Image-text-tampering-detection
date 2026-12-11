@@ -12,7 +12,7 @@ class PembacaTeks:
             raise RuntimeError(
                 "Pustaka pembaca teks (EasyOCR) tidak ditemukan."
             )
-        self.pembaca = easyocr.Reader(bahasa or ["en", "id"], gpu=torch.cuda.is_available())
+        self.pembaca = easyocr.Reader(bahasa or ["en", "id"], gpu=torch.cuda.is_available(), verbose=False)
 
     def baca(self, gambar):
         larik = np.array(gambar.convert("RGB"))[:, :, ::-1].copy()

@@ -8,6 +8,7 @@ import pandas as pd
 AKAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AKAR)
 
+from inktrace.perangkat import tampilkan_perangkat
 from inktrace.konfigurasi import (
     AMBANG_KEPUTUSAN,
     FOLDER_LAPORAN,
@@ -22,6 +23,8 @@ from inktrace.model_cnn import muat_cnn, prediksi_cnn
 
 
 def main():
+    tampilkan_perangkat()
+
     jalur_daftar = os.path.join(FOLDER_OLAHAN, "daftar_uji.csv")
     if not os.path.exists(jalur_daftar):
         sys.exit("Data uji belum disiapkan. Pastikan gambar uji ada di 'data/uji' lalu jalankan 'python pelatihan/01_siapkan_data.py'.")

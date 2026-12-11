@@ -11,6 +11,7 @@ from sklearn.model_selection import GroupKFold, cross_val_predict
 AKAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AKAR)
 
+from inktrace.perangkat import tampilkan_perangkat
 from inktrace.konfigurasi import (
     AMBANG_KEPUTUSAN,
     FOLDER_LAPORAN,
@@ -28,10 +29,12 @@ from inktrace.konfigurasi import (
     UKURAN_MASUKAN_CNN,
 )
 from inktrace.metrik import cetak_tabel, model_fusi, model_hutan, susun_tabel
-from inktrace.model_cnn import latih_cnn, prediksi_cnn, simpan_cnn
+from inktrace.model_cnn import bebaskan_memori, latih_cnn, prediksi_cnn, simpan_cnn
 
 
 def main():
+    tampilkan_perangkat()
+
     jalur_daftar = os.path.join(FOLDER_OLAHAN, "daftar_latih.csv")
     if not os.path.exists(jalur_daftar):
         sys.exit("Data latih belum disiapkan. Jalankan dulu 'python pelatihan/01_siapkan_data.py'.")
@@ -56,6 +59,8 @@ def main():
         print(f"\nPercobaan {urutan} dari {jumlah_bagian}: melatih dengan {len(idx_latih)} gambar, menguji dengan {len(idx_cek)} gambar")
         model = latih_cnn([jalur_peta[i] for i in idx_latih], label[idx_latih])
         prob_cnn[idx_cek] = prediksi_cnn(model, [jalur_peta[i] for i in idx_cek])
+        del model
+        bebaskan_memori()
     daftar["prob_cnn"] = prob_cnn
 
     x_ocr = daftar[KOLOM_OCR].values
