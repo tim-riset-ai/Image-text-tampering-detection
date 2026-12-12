@@ -60,8 +60,10 @@ HURUF_TEBAL = ("Segoe UI Semibold", 10)
 HURUF_KECIL = ("Segoe UI", 9)
 HURUF_BESAR = ("Segoe UI Semibold", 22)
 HURUF_SEDANG = ("Segoe UI Semibold", 13)
+HURUF_TAK_ANDAL = ("Segoe UI Semibold", 17)      # vonis "Tidak dapat ditentukan" lebih panjang, agar muat di jendela 1280 px
 
 WARNA_RISIKO = {"Rendah": AMAN, "Sedang": WASPADA, "Tinggi": BAHAYA}
+VONIS_TAK_ANDAL = "Tidak dapat ditentukan"
 
 
 def persen(x, digit=1):
@@ -91,13 +93,23 @@ class Butir:
     def sumber(self):
         return self.jalur if self.jalur and os.path.exists(self.jalur) else self.gambar
 
+    @property
+    def andal(self):
+        """ELA hanya bermakna untuk JPEG; PNG, tangkapan layar, dan tempelan clipboard tidak punya jejak kompresinya."""
+        return self.format_asal in ("JPEG", "MPO")
+
+    @property
+    def vonis_tampil(self):
+        return self.hasil["vonis"] if self.andal else VONIS_TAK_ANDAL
+
 
 # ---------------------------------------------------------------- penampil gambar
 class PenampilGambar(tk.Canvas):
     """Kanvas dengan zoom (roda tetikus), geser (seret), dan lapisan kotak area janggal."""
 
-    def __init__(self, induk):
+    def __init__(self, induk, petunjuk="Belum ada gambar dipilih"):
         super().__init__(induk, bg=GELAP, highlightthickness=0, cursor="fleur")
+        self.petunjuk = petunjuk
         self.pil = None
         self.kotak = []
         self.terpilih = None
@@ -122,10 +134,15 @@ class PenampilGambar(tk.Canvas):
 
     def kosongkan(self):
         self.pil = None
+        self._tulis_petunjuk()
+
+    def _tulis_petunjuk(self):
         self.delete("all")
+        self.create_text(self.winfo_width() / 2, self.winfo_height() / 2, text=self.petunjuk, fill="#8A94A3", font=HURUF)
 
     def pas(self):
         if self.pil is None:
+            self._tulis_petunjuk()
             return
         lebar, tinggi = max(self.winfo_width(), 50), max(self.winfo_height(), 50)
         self.skala = min((lebar - 16) / self.pil.width, (tinggi - 16) / self.pil.height)
@@ -173,19 +190,25 @@ class PenampilGambar(tk.Canvas):
 class SkalaRisiko(tk.Canvas):
     """Pita risiko: zona rendah / sedang / tinggi menurut ambang konfigurasi, dengan penanda peluang."""
 
-    def __init__(self, induk):
-        super().__init__(induk, height=52, bg=PANEL, highlightthickness=0)
+    def __init__(self, induk, tinggi=66):
+        super().__init__(induk, height=tinggi, bg=PANEL, highlightthickness=0)
         self.nilai = None
+        self.tampil = False          # skala baru muncul setelah ada hasil pemeriksaan
+        self.warna_penanda = None    # None = ikuti zona risiko; isi bila hasil tidak andal
         self.bind("<Configure>", lambda e: self.gambar())
 
-    def atur(self, nilai):
+    def atur(self, nilai, warna_penanda=None):
         self.nilai = nilai
+        self.tampil = nilai is not None
+        self.warna_penanda = warna_penanda
         self.gambar()
 
     def gambar(self):
         self.delete("all")
+        if not self.tampil:
+            return
         lebar = max(self.winfo_width(), 100)
-        kiri, kanan, atas, tinggi = 8, lebar - 8, 22, 12
+        kiri, kanan, atas, tinggi = 8, lebar - 8, 24, 12
         panjang = kanan - kiri
         zona = [(0, AMBANG_RISIKO_SEDANG, "#9AD2B3"), (AMBANG_RISIKO_SEDANG, AMBANG_RISIKO_TINGGI, "#F2CF8A"), (AMBANG_RISIKO_TINGGI, 1.0, "#E8A19C")]
         for a, b, warna in zona:
@@ -193,12 +216,12 @@ class SkalaRisiko(tk.Canvas):
         for t in (AMBANG_RISIKO_SEDANG, AMBANG_KEPUTUSAN, AMBANG_RISIKO_TINGGI):
             x = kiri + t * panjang
             self.create_line(x, atas - 3, x, atas + tinggi + 3, fill=REDUP)
-            self.create_text(x, atas + tinggi + 12, text=f"{t:.1f}".replace(".", ","), fill=REDUP, font=HURUF_KECIL)
-        self.create_text(kiri, atas + tinggi + 12, text="0", anchor="w", fill=REDUP, font=HURUF_KECIL)
-        self.create_text(kanan, atas + tinggi + 12, text="1", anchor="e", fill=REDUP, font=HURUF_KECIL)
+            self.create_text(x, atas + tinggi + 6, text=f"{t:.1f}".replace(".", ","), anchor="n", fill=REDUP, font=HURUF_KECIL)
+        self.create_text(kiri, atas + tinggi + 6, text="0", anchor="nw", fill=REDUP, font=HURUF_KECIL)
+        self.create_text(kanan, atas + tinggi + 6, text="1", anchor="ne", fill=REDUP, font=HURUF_KECIL)
         if self.nilai is not None:
             x = kiri + min(1.0, max(0.0, self.nilai)) * panjang
-            warna = BAHAYA if self.nilai >= AMBANG_RISIKO_TINGGI else (WASPADA if self.nilai >= AMBANG_RISIKO_SEDANG else AMAN)
+            warna = self.warna_penanda or (BAHAYA if self.nilai >= AMBANG_RISIKO_TINGGI else (WASPADA if self.nilai >= AMBANG_RISIKO_SEDANG else AMAN))
             self.create_polygon(x - 6, atas - 14, x + 6, atas - 14, x, atas - 1, fill=warna, outline="")
             self.create_line(x, atas - 1, x, atas + tinggi, fill=warna, width=2)
 
@@ -266,16 +289,18 @@ class AplikasiPemeriksa:
         g.configure("Panel.TLabel", background=PANEL, foreground=TEKS)
         g.configure("Redup.TLabel", background=PANEL, foreground=REDUP, font=HURUF_KECIL)
         g.configure("Judul.TLabel", background=PANEL, foreground=TEKS, font=HURUF_SEDANG)
-        g.configure("TButton", padding=(12, 6), background=PANEL, bordercolor=GARIS, lightcolor=PANEL, darkcolor=PANEL, relief="solid", borderwidth=1)
-        g.map("TButton", background=[("active", "#E8EDF3"), ("disabled", "#EEF0F3")], foreground=[("disabled", "#9AA3AF")])
-        g.configure("Aksen.TButton", background=AKSEN, foreground="#FFFFFF", bordercolor=AKSEN, lightcolor=AKSEN, darkcolor=AKSEN)
-        g.map("Aksen.TButton", background=[("active", AKSEN_GELAP), ("disabled", "#8FB1B9")], foreground=[("disabled", "#E8F0F2")])
+        # tombol sekunder datar (hanya terisi saat disorot), tombol utama berwarna aksen
+        g.configure("TButton", padding=(12, 7), background=LATAR, foreground=TEKS, bordercolor=LATAR, lightcolor=LATAR, darkcolor=LATAR, relief="flat", borderwidth=0, focusthickness=0)
+        g.map("TButton", background=[("active", "#E1E6EC"), ("disabled", LATAR)], bordercolor=[("active", "#E1E6EC")], lightcolor=[("active", "#E1E6EC")], darkcolor=[("active", "#E1E6EC")], foreground=[("disabled", "#9AA3AF")])
+        g.configure("Aksen.TButton", background=AKSEN, foreground="#FFFFFF", bordercolor=AKSEN, lightcolor=AKSEN, darkcolor=AKSEN, padding=(16, 7))
+        g.map("Aksen.TButton", background=[("active", AKSEN_GELAP), ("disabled", "#8FB1B9")], bordercolor=[("active", AKSEN_GELAP), ("disabled", "#8FB1B9")], lightcolor=[("active", AKSEN_GELAP), ("disabled", "#8FB1B9")], darkcolor=[("active", AKSEN_GELAP), ("disabled", "#8FB1B9")], foreground=[("disabled", "#E8F0F2")])
+        g.configure("TSeparator", background=GARIS)
         g.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=TEKS, rowheight=28, bordercolor=GARIS, font=HURUF)
         g.configure("Treeview.Heading", background="#E9EDF2", foreground=REDUP, font=HURUF_TEBAL, relief="flat", padding=(8, 5))
         g.map("Treeview", background=[("selected", "#D6E6EA")], foreground=[("selected", TEKS)])
         g.configure("TNotebook", background=LATAR, borderwidth=0)
         g.configure("TNotebook.Tab", padding=(16, 7), background="#E4E8EE", foreground=REDUP, font=HURUF)
-        g.map("TNotebook.Tab", background=[("selected", PANEL)], foreground=[("selected", TEKS)])
+        g.map("TNotebook.Tab", background=[("selected", PANEL)], foreground=[("selected", TEKS)], expand=[("selected", [0, 0, 0, 0])], padding=[("selected", (16, 7)), ("!selected", (16, 7))])
         g.configure("Horizontal.TProgressbar", troughcolor="#DDE2E8", background=AKSEN, bordercolor=GARIS, lightcolor=AKSEN, darkcolor=AKSEN)
         g.configure("TCheckbutton", background=PANEL, foreground=TEKS)
 
@@ -283,13 +308,18 @@ class AplikasiPemeriksa:
     def _bangun_alat(self):
         bar = ttk.Frame(self.jendela, padding=(14, 10))
         bar.pack(fill="x", side="top")
-        ttk.Button(bar, text="Tambah gambar…", command=self.tambah_gambar).pack(side="left", padx=(0, 6))
-        ttk.Button(bar, text="Tambah folder…", command=self.tambah_folder).pack(side="left", padx=(0, 6))
-        ttk.Button(bar, text="Tempel (Ctrl+V)", command=self.tempel).pack(side="left", padx=(0, 14))
+        def pemisah():
+            ttk.Separator(bar, orient="vertical").pack(side="left", fill="y", padx=10, pady=4)
+
+        ttk.Button(bar, text="Tambah gambar…", command=self.tambah_gambar).pack(side="left")
+        ttk.Button(bar, text="Tambah folder…", command=self.tambah_folder).pack(side="left")
+        ttk.Button(bar, text="Tempel (Ctrl+V)", command=self.tempel).pack(side="left")
+        pemisah()
         self.btn_terpilih = ttk.Button(bar, text="Periksa terpilih", command=self.periksa_terpilih)
         self.btn_terpilih.pack(side="left", padx=(0, 6))
         self.btn_semua = ttk.Button(bar, text="Periksa semua", style="Aksen.TButton", command=self.periksa_semua)
-        self.btn_semua.pack(side="left", padx=(0, 14))
+        self.btn_semua.pack(side="left")
+        pemisah()
         self.btn_hapus = ttk.Button(bar, text="Hapus dari antrean", command=self.hapus_terpilih)
         self.btn_hapus.pack(side="left")
         self.btn_buka_hasil = ttk.Button(bar, text="Buka folder hasil", command=self.buka_folder_hasil)
@@ -312,7 +342,7 @@ class AplikasiPemeriksa:
 
         kolom = ("nama", "vonis", "peluang", "risiko")
         self.tabel = ttk.Treeview(kiri, columns=kolom, show="headings", selectmode="browse")
-        for kunci, teks, lebar, rata in (("nama", "Berkas", 120, "w"), ("vonis", "Vonis", 100, "w"), ("peluang", "Peluang", 72, "e"), ("risiko", "Risiko", 66, "w")):
+        for kunci, teks, lebar, rata in (("nama", "Berkas", 105, "w"), ("vonis", "Vonis", 130, "w"), ("peluang", "Peluang", 70, "e"), ("risiko", "Risiko", 58, "w")):
             self.tabel.heading(kunci, text=teks, anchor=rata)
             self.tabel.column(kunci, width=self.px(lebar), anchor=rata, stretch=(kunci == "nama"))
         gulir = ttk.Scrollbar(kiri, orient="vertical", command=self.tabel.yview)
@@ -359,6 +389,8 @@ class AplikasiPemeriksa:
         self.skala_risiko.pack(fill="x", pady=(6, 0))
 
         self.lbl_peringatan = tk.Label(ringkas, text="", bg="#FFF3D6", fg="#7A4B00", font=HURUF_KECIL, justify="left", anchor="w", wraplength=self.px(720), padx=10, pady=6)
+        # bungkus teks mengikuti lebar panel (bukan angka tetap) agar tidak terpotong di jendela sempit
+        self.lbl_peringatan.bind("<Configure>", lambda e: self.lbl_peringatan.config(wraplength=max(200, e.width - 24)))
 
         self.lbl_angka = ttk.Label(ringkas, text="", style="Redup.TLabel")
         self.lbl_angka.pack(fill="x", pady=(4, 0))
@@ -372,7 +404,7 @@ class AplikasiPemeriksa:
         atas = ttk.Frame(tab_gambar, style="Panel.TFrame", padding=(8, 6))
         atas.pack(fill="x")
         self.var_kotak = tk.BooleanVar(value=True)
-        tk.Checkbutton(atas, text="Tandai area teks janggal", variable=self.var_kotak, command=self._ganti_kotak, bg=PANEL, activebackground=PANEL, fg=TEKS, font=HURUF, selectcolor=PANEL).pack(side="left")
+        ttk.Checkbutton(atas, text="Tandai area teks janggal", variable=self.var_kotak, command=self._ganti_kotak).pack(side="left")
         ttk.Label(atas, text="Roda: zoom · seret: geser · klik ganda: pas", style="Redup.TLabel").pack(side="right")
         self.penampil = PenampilGambar(tab_gambar)
         self.penampil.pack(fill="both", expand=True)
@@ -380,7 +412,7 @@ class AplikasiPemeriksa:
         # tab ELA
         tab_ela = ttk.Frame(self.buku, style="Panel.TFrame")
         self.buku.add(tab_ela, text="Peta ELA")
-        self.penampil_ela = PenampilGambar(tab_ela)
+        self.penampil_ela = PenampilGambar(tab_ela, petunjuk="Peta ELA muncul setelah gambar diperiksa")
         self.penampil_ela.tampilkan_kotak = False
         self.penampil_ela.pack(fill="both", expand=True)
 
@@ -400,6 +432,7 @@ class AplikasiPemeriksa:
             self.tabel_area.heading(kunci, text=teks)
             self.tabel_area.column(kunci, width=self.px(lebar), anchor=rata, stretch=(kunci == "teks"))
         self.tabel_area.pack(fill="both", expand=True, padx=8, pady=8)
+        self.tabel_area.tag_configure("redup", foreground=REDUP)
         self.tabel_area.bind("<<TreeviewSelect>>", lambda e: self._sorot_area())
 
         # tab model
@@ -619,22 +652,31 @@ class AplikasiPemeriksa:
     @staticmethod
     def _nilai_baris(b):
         if b.status == "selesai":
-            return (b.nama, b.hasil["vonis"], persen(b.hasil["peluang_manipulasi"]), b.hasil["tingkat_risiko"])
+            peluang = persen(b.hasil["peluang_manipulasi"])
+            vonis = b.vonis_tampil if b.andal else "Tak dapat ditentukan"      # versi pendek agar muat di kolom
+            return (b.nama, vonis, peluang if b.andal else "(" + peluang + ")", b.hasil["tingkat_risiko"] if b.andal else "–")
         return (b.nama, {"belum": "Belum diperiksa", "antre": "Menunggu…", "memeriksa": "Memeriksa…", "galat": "Gagal"}.get(b.status, b.status), "", "")
 
     @staticmethod
     def _tag_baris(b):
+        # warna baris mengikuti tingkat risiko (sama dengan skala di panel kanan), bukan vonis biner
         if b.status == "selesai":
-            if b.hasil["vonis"] == "Dimanipulasi":
-                return ("manip",)
-            return ("sedang",) if b.hasil["tingkat_risiko"] != "Rendah" else ("asli",)
+            if not b.andal:
+                return ("antre",)
+            return {"Tinggi": ("manip",), "Sedang": ("sedang",)}.get(b.hasil["tingkat_risiko"], ("asli",))
         return ("galat",) if b.status == "galat" else ("antre",)
 
     def _segarkan_ringkasan(self):
         n = len(self.butir)
         selesai = sum(1 for b in self.butir if b.status == "selesai")
-        manip = sum(1 for b in self.butir if b.status == "selesai" and b.hasil["vonis"] == "Dimanipulasi")
-        self.lbl_jumlah.config(text=f"{n} gambar" + (f"  ·  {selesai} diperiksa  ·  {manip} dimanipulasi" if selesai else ""))
+        manip = sum(1 for b in self.butir if b.status == "selesai" and b.andal and b.hasil["vonis"] == "Dimanipulasi")
+        tak_andal = sum(1 for b in self.butir if b.status == "selesai" and not b.andal)
+        ringkas = f"{n} gambar"
+        if selesai:
+            ringkas += f"  ·  {selesai} diperiksa  ·  {manip} dimanipulasi"
+            if tak_andal:
+                ringkas += f"  ·  {tak_andal} tak dapat ditentukan"
+        self.lbl_jumlah.config(text=ringkas)
         if n:
             self.lbl_kosong.place_forget()
         else:
@@ -733,11 +775,18 @@ class AplikasiPemeriksa:
 
         hasil = butir.hasil
         peluang, risiko = hasil["peluang_manipulasi"], hasil["tingkat_risiko"]
-        warna = WARNA_RISIKO.get(risiko, REDUP)
-        self.lbl_vonis.config(text=hasil["vonis"], fg=warna, font=HURUF_BESAR)
-        self.lbl_peluang.config(text=f"Peluang manipulasi {persen(peluang)}")
-        self.lbl_risiko.config(text=f"Tingkat risiko: {risiko}", fg=warna)
-        self.skala_risiko.atur(peluang)
+        andal = butir.andal
+        if andal:
+            warna = WARNA_RISIKO.get(risiko, REDUP)
+            self.lbl_vonis.config(text=hasil["vonis"], fg=warna, font=HURUF_BESAR)
+            self.lbl_peluang.config(text=f"Peluang manipulasi {persen(peluang)}")
+            self.lbl_risiko.config(text=f"Tingkat risiko: {risiko}", fg=warna)
+        else:
+            # bukan JPEG: jangan beri vonis tegas, tampilkan keluaran model sebagai angka indikatif saja
+            self.lbl_vonis.config(text=VONIS_TAK_ANDAL, fg=WASPADA, font=HURUF_TAK_ANDAL)
+            self.lbl_peluang.config(text=f"Keluaran model {persen(peluang)}")
+            self.lbl_risiko.config(text="Tidak andal: bukan JPEG", fg=WASPADA)
+        self.skala_risiko.atur(peluang, None if andal else REDUP)
         bagian = [f"Skor CNN {persen(hasil['skor_cnn'])}"]
         if hasil.get("jumlah_teks") is not None:
             bagian.append(f"{hasil['jumlah_teks']} teks terbaca")
@@ -746,35 +795,46 @@ class AplikasiPemeriksa:
 
         peringatan = self._peringatan(butir)
         if peringatan:
-            self.lbl_peringatan.config(text="  ".join(peringatan))
-            self.lbl_peringatan.pack(fill="x", pady=(6, 0), before=self.lbl_angka)
+            # banner cukup satu kalimat ringkas; penjelasan lengkap ada di tab Temuan
+            self.lbl_peringatan.config(text="  ".join(singkat for singkat, _ in peringatan))
+            self.lbl_peringatan.pack(fill="x", pady=(10, 0), before=self.lbl_angka)
         else:
             self.lbl_peringatan.pack_forget()
 
-        self.var_kotak.set(True)
-        self.penampil.tampilkan_kotak = True
+        # pada gambar non-JPEG, kotak area janggal hanya derau; tampilkan hanya bila pengguna menyalakannya
+        self.var_kotak.set(andal)
+        self.penampil.tampilkan_kotak = andal
         self.penampil.atur(butir.diproses, hasil["area_janggal"])
         self.penampil_ela.atur(hasil["peta_ela"].convert("RGB"))
 
         baris = [("Temuan", "judul")] + [("• " + t, None) for t in hasil["temuan"]]
+        if andal and hasil["vonis"] == "Dimanipulasi" and not hasil["area_janggal"]:
+            baris.append(("• Tidak ada kotak teks yang ditandai: skor CNN dihitung dari seluruh peta ELA, sehingga model tidak menunjuk lokasi suntingan. Periksa tab “Peta ELA” secara manual.", None))
         if peringatan:
-            baris += [("Catatan keandalan", "judul")] + [("• " + p, None) for p in peringatan]
+            baris += [("Catatan keandalan", "judul")] + [("• " + rinci, None) for _, rinci in peringatan]
         baris += [("Cara membaca", "judul"),
                   (f"Vonis “Dimanipulasi” bila peluang ≥ {str(AMBANG_KEPUTUSAN).replace('.', ',')}. Risiko sedang mulai {str(AMBANG_RISIKO_SEDANG).replace('.', ',')}, "
                    f"tinggi mulai {str(AMBANG_RISIKO_TINGGI).replace('.', ',')}. Ini indikasi berbasis model, bukan bukti hukum.", "redup")]
         self._isi_teks(self.teks_temuan, baris)
 
         self.tabel_area.delete(*self.tabel_area.get_children())
+        if not hasil["area_janggal"]:
+            self.tabel_area.insert("", "end", iid="kosong", values=("", "Tidak ada area teks yang ditandai", "", ""), tags=("redup",))
         for urut, a in enumerate(hasil["area_janggal"], 1):
             self.tabel_area.insert("", "end", iid=str(urut - 1), values=(urut, (a.get("teks") or "").strip() or "(tanpa teks)", f"{a['x']}, {a['y']}", f"{a['lebar']} × {a['tinggi']}"))
 
     @staticmethod
     def _peringatan(butir):
+        """Daftar (ringkas untuk banner, rinci untuk tab Temuan)."""
         p = []
-        if butir.format_asal not in ("JPEG", "MPO"):
-            p.append("Gambar bukan JPEG (mis. PNG atau tangkapan layar). ELA bergantung pada jejak kompresi JPEG; pada data tim, ketepatan model pada PNG mendekati tebakan acak, sehingga vonis kurang dapat diandalkan.")
+        if not butir.andal:
+            p.append((
+                "Bukan JPEG (PNG atau tangkapan layar): ELA tidak punya jejak kompresi untuk dibaca, jadi angka ini hanya indikatif. Rincian di tab Temuan.",
+                "Gambar bukan JPEG (mis. PNG atau tangkapan layar). ELA bergantung pada jejak kompresi JPEG; pada data tim, ketepatan model pada PNG mendekati tebakan acak, sehingga vonis tidak ditampilkan.",
+            ))
         if butir.hasil and butir.hasil.get("jumlah_teks", 1) == 0:
-            p.append("Tidak ada teks yang terbaca, sehingga fitur teks (OCR) tidak berperan.")
+            kalimat = "Tidak ada teks yang terbaca, sehingga fitur teks (OCR) tidak berperan."
+            p.append((kalimat, kalimat))
         return p
 
     def _ganti_kotak(self):
@@ -783,6 +843,8 @@ class AplikasiPemeriksa:
 
     def _sorot_area(self):
         pilih = self.tabel_area.selection()
+        if pilih and pilih[0] == "kosong":
+            return
         self.penampil.terpilih = int(pilih[0]) if pilih else None
         self.penampil._gambar()
         self.buku.select(0)
@@ -813,7 +875,7 @@ class AplikasiPemeriksa:
             baris.append((f"• {b['Metode']}: akurasi {persen(b['Akurasi'])}, presisi {persen(b['Presisi'])}, recall {persen(b['Recall'])}, F1 " + f"{b['F1']:.3f}".replace(".", ","), None))
         baris += [
             ("Keterbatasan", "judul"),
-            ("Pada data tim, CNN mencapai akurasi 95% pada gambar JPEG 540 × 540, tetapi mendekati tebakan acak pada tangkapan layar PNG 1920 × 1080, karena ELA bergantung pada jejak kompresi JPEG.", "redup"),
+            ("Angka di atas adalah hasil validasi silang pada data latih tim (gambar JPEG). Pada tangkapan layar PNG ketepatan mendekati tebakan acak karena ELA bergantung pada jejak kompresi JPEG, sehingga aplikasi tidak memberi vonis untuk gambar non-JPEG. Performa di luar data tim belum diuji.", "redup"),
         ]
         self._isi_teks(self.teks_model, baris)
 
@@ -828,10 +890,11 @@ class AplikasiPemeriksa:
         jalur_csv = os.path.join(folder, "ringkasan_pemeriksaan.csv")
         with open(jalur_csv, "w", newline="", encoding="utf-8-sig") as berkas:
             tulis = csv.writer(berkas)
-            tulis.writerow(["berkas", "vonis", "peluang_manipulasi", "tingkat_risiko", "skor_cnn", "jumlah_teks", "jumlah_area_janggal", "temuan"])
+            tulis.writerow(["berkas", "vonis", "vonis_model", "keandalan", "peluang_manipulasi", "tingkat_risiko", "skor_cnn", "jumlah_teks", "jumlah_area_janggal", "temuan"])
             for b in selesai:
                 h = b.hasil
-                tulis.writerow([b.nama, h["vonis"], f"{h['peluang_manipulasi']:.4f}", h["tingkat_risiko"], f"{h['skor_cnn']:.4f}", h.get("jumlah_teks", ""), len(h["area_janggal"]), " | ".join(h["temuan"])])
+                keandalan = "JPEG" if b.andal else "Rendah (bukan JPEG)"
+                tulis.writerow([b.nama, b.vonis_tampil, h["vonis"], keandalan, f"{h['peluang_manipulasi']:.4f}", h["tingkat_risiko"], f"{h['skor_cnn']:.4f}", h.get("jumlah_teks", ""), len(h["area_janggal"]), " | ".join(h["temuan"])])
         for b in selesai:
             dasar = os.path.splitext(b.nama)[0]
             b.hasil["gambar_penanda"].save(os.path.join(folder, f"{dasar}_penanda.png"))

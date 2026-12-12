@@ -10,4 +10,4 @@ Alur kerja: masukkan banyak gambar ke antrean (tombol, folder, tempel Ctrl+V, at
 
 Syarat: model sudah dilatih dan ada di `output/model/` (`cnn_final.pt`, `fusi_final.joblib`). Model dan EasyOCR dimuat di latar belakang; pemuatan pertama bisa beberapa menit karena EasyOCR mengunduh model deteksi/pengenalan teks.
 
-Catatan: ELA bergantung pada jejak kompresi JPEG. Pada citra PNG/tangkapan layar aplikasi menampilkan peringatan bahwa vonis kurang dapat diandalkan. `kompatibilitas.py` menyelaraskan model fusi yang disimpan dengan scikit-learn versi lebih baru agar tetap terbaca di scikit-learn 1.5-1.7.
+Catatan: ELA bergantung pada jejak kompresi JPEG. Pada citra PNG/tangkapan layar/tempelan clipboard aplikasi tidak memberi vonis tegas: tampil "Tidak dapat ditentukan" beserta keluaran model sebagai angka indikatif. Di `ringkasan_pemeriksaan.csv`, kolom `vonis` memuat tampilan itu, `vonis_model` memuat keluaran mentah model, dan `keandalan` menandai asal berkas. `kompatibilitas.py` menyelaraskan model fusi yang disimpan dengan scikit-learn versi lebih baru agar tetap terbaca di scikit-learn 1.5-1.7.
