@@ -1,3 +1,4 @@
+import argparse
 import os
 import sys
 
@@ -60,26 +61,45 @@ def ringkas(tabel, judul):
 
 
 def main():
+    pengurai = argparse.ArgumentParser(description="Menyiapkan data latih dan data uji untuk pelatihan.")
+    pengurai.add_argument(
+        "--hanya-uji",
+        action="store_true",
+        help="Hanya memproses gambar di data/uji dan mempertahankan hasil olahan data latih yang sudah ada.",
+    )
+    argumen = pengurai.parse_args()
+
     tampilkan_perangkat()
 
-    daftar_latih = kumpulkan(FOLDER_LATIH)
     daftar_uji = kumpulkan(FOLDER_UJI)
+    jalur_latih = os.path.join(FOLDER_OLAHAN, "daftar_latih.csv")
 
-    if not daftar_latih:
-        sys.exit(
-            "Belum ada gambar latih. Letakkan gambar asli di folder 'data/mentah/asli' "
-            "dan gambar hasil editan di folder 'data/mentah/dimanipulasi', lalu jalankan ulang."
-        )
+    if argumen.hanya_uji:
+        if not os.path.exists(jalur_latih):
+            sys.exit("Hasil olahan data latih belum ada. Jalankan tanpa pilihan --hanya-uji terlebih dahulu.")
+        if not daftar_uji:
+            sys.exit("Belum ada gambar uji. Letakkan gambar di folder 'data/uji/asli' dan 'data/uji/dimanipulasi'.")
+        daftar_latih = []
+    else:
+        daftar_latih = kumpulkan(FOLDER_LATIH)
+        if not daftar_latih:
+            sys.exit(
+                "Belum ada gambar latih. Letakkan gambar asli di folder 'data/mentah/asli' "
+                "dan gambar hasil editan di folder 'data/mentah/dimanipulasi', lalu jalankan ulang."
+            )
 
-    print(f"Ditemukan {len(daftar_latih)} gambar latih dan {len(daftar_uji)} gambar uji.")
+    print(f"Ditemukan {len(daftar_latih)} gambar latih untuk diproses dan {len(daftar_uji)} gambar uji.")
     print("Proses ini membaca teks pada setiap gambar sehingga dapat memakan waktu cukup lama. Mohon ditunggu.\n")
 
     os.makedirs(FOLDER_OLAHAN, exist_ok=True)
     ekstraktor = EkstraktorFitur()
 
-    print("Memproses gambar latih...")
-    tabel_latih, dilewati_latih = proses(daftar_latih, "latih", ekstraktor)
-    tabel_latih.to_csv(os.path.join(FOLDER_OLAHAN, "daftar_latih.csv"), index=False)
+    if argumen.hanya_uji:
+        tabel_latih, dilewati_latih = pd.read_csv(jalur_latih), []
+    else:
+        print("Memproses gambar latih...")
+        tabel_latih, dilewati_latih = proses(daftar_latih, "latih", ekstraktor)
+        tabel_latih.to_csv(jalur_latih, index=False)
 
     tabel_uji, dilewati_uji = pd.DataFrame(), []
     if daftar_uji:
@@ -98,7 +118,7 @@ def main():
         print("\nPerhatian: jumlah gambar asli dan dimanipulasi sangat tidak seimbang. Hasil pelatihan bisa condong ke salah satu kelas.")
 
     if len(tabel_uji):
-        irisan = sorted(set(tabel_latih["kelompok"]) & set(tabel_uji["kelompok"]))
+        irisan = sorted(set(tabel_latih["kelompok"].astype(str)) & set(tabel_uji["kelompok"].astype(str)))
         if irisan:
             print(
                 f"\nPerhatian: {len(irisan)} nama dokumen muncul di data latih sekaligus data uji "
@@ -110,7 +130,10 @@ def main():
     for nama, alasan in dilewati_latih + dilewati_uji:
         print(f"Tidak terbaca: {nama} ({alasan})")
 
-    print("\nPenyiapan data selesai. Langkah berikutnya: jalankan 'python pelatihan/02_latih_model.py'.")
+    if argumen.hanya_uji:
+        print("\nPenyiapan data uji selesai. Langkah berikutnya: jalankan 'python pelatihan/03_uji_model.py'.")
+    else:
+        print("\nPenyiapan data selesai. Langkah berikutnya: jalankan 'python pelatihan/02_latih_model.py'.")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 {
-  "tanggal_pelatihan": "2026-12-11 19:26",
-  "jumlah_gambar_latih": 598,
+  "tanggal_pelatihan": "2026-12-13 09:52",
+  "jumlah_gambar_latih": 734,
   "jumlah_per_kelas": {
-    "asli": 299,
-    "dimanipulasi": 299
+    "asli": 367,
+    "dimanipulasi": 367
   },
   "ukuran_masukan_cnn": 320,
   "jumlah_putaran_latihan": 15,
@@ -11,47 +11,47 @@
   "hasil_latihan_percobaan": [
     {
       "Metode": "CNN saja (peta ELA)",
-      "Akurasi": 0.6873,
-      "Presisi": 0.7745,
-      "Recall": 0.5284,
-      "F1": 0.6282,
-      "Dimanipulasi terdeteksi": 158,
-      "Asli salah dicurigai": 46,
-      "Dimanipulasi terlewat": 141,
-      "Asli terkonfirmasi": 253
+      "Akurasi": 0.6444,
+      "Presisi": 0.6699,
+      "Recall": 0.5695,
+      "F1": 0.6156,
+      "Dimanipulasi terdeteksi": 209,
+      "Asli salah dicurigai": 103,
+      "Dimanipulasi terlewat": 158,
+      "Asli terkonfirmasi": 264
     },
     {
       "Metode": "Teks (OCR) saja",
-      "Akurasi": 0.5886,
-      "Presisi": 0.5805,
-      "Recall": 0.6388,
-      "F1": 0.6083,
-      "Dimanipulasi terdeteksi": 191,
-      "Asli salah dicurigai": 138,
-      "Dimanipulasi terlewat": 108,
-      "Asli terkonfirmasi": 161
+      "Akurasi": 0.5668,
+      "Presisi": 0.5646,
+      "Recall": 0.5831,
+      "F1": 0.5737,
+      "Dimanipulasi terdeteksi": 214,
+      "Asli salah dicurigai": 165,
+      "Dimanipulasi terlewat": 153,
+      "Asli terkonfirmasi": 202
     },
     {
       "Metode": "Gabungan CNN + teks + ELA",
-      "Akurasi": 0.694,
-      "Presisi": 0.7057,
-      "Recall": 0.6656,
-      "F1": 0.685,
-      "Dimanipulasi terdeteksi": 199,
-      "Asli salah dicurigai": 83,
-      "Dimanipulasi terlewat": 100,
-      "Asli terkonfirmasi": 216
+      "Akurasi": 0.6458,
+      "Presisi": 0.6607,
+      "Recall": 0.5995,
+      "F1": 0.6286,
+      "Dimanipulasi terdeteksi": 220,
+      "Asli salah dicurigai": 113,
+      "Dimanipulasi terlewat": 147,
+      "Asli terkonfirmasi": 254
     },
     {
       "Metode": "Pembanding: hanya ukuran dan jenis berkas asli",
-      "Akurasi": 0.5334,
-      "Presisi": 0.5299,
-      "Recall": 0.592,
-      "F1": 0.5592,
-      "Dimanipulasi terdeteksi": 177,
-      "Asli salah dicurigai": 157,
-      "Dimanipulasi terlewat": 122,
-      "Asli terkonfirmasi": 142
+      "Akurasi": 0.5177,
+      "Presisi": 0.5161,
+      "Recall": 0.5668,
+      "F1": 0.5403,
+      "Dimanipulasi terdeteksi": 208,
+      "Asli salah dicurigai": 195,
+      "Dimanipulasi terlewat": 159,
+      "Asli terkonfirmasi": 172
     }
   ]
 }
